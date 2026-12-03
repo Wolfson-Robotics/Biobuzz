@@ -13,7 +13,7 @@ import java.util.Arrays;
 public class PIDFLauncher extends OpMode {
 
     public DcMotorEx flywheelMotor;
-    public double highVelocity = 1500;
+    public double highVelocity = 1200;
     public double lowVelocity = 900;
     double curTargetVelocity = highVelocity;
     double P = 167;

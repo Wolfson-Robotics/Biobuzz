@@ -25,9 +25,14 @@ public class PlayerDrive extends RobotBase {
     private ElapsedTime yellowPresenceTimer = null;
     private boolean hasRumbledForGreen = false;
 
-    // Pattern for REV Blinkin LED Driver when target yellow is acquired (Forest Palette flashes/waves yellow & green)
-    public static RevBlinkinLedDriver.BlinkinPattern GREEN_INDICATOR_PATTERN = RevBlinkinLedDriver.BlinkinPattern.DARK_GREEN;
+    // goBILDA RGB Indicator Light (SKU 3118-0808-0002) servo positions:
+    // • Green: 0.44 to 0.46 (~1380µs–1420µs)
+    // • Off / Black: 0.0
+    public static double INDICATOR_SERVO_GREEN_POS = 0.44;
+    public static double INDICATOR_SERVO_OFF_POS = 0.0;
+    public static RevBlinkinLedDriver.BlinkinPattern GREEN_INDICATOR_PATTERN = RevBlinkinLedDriver.BlinkinPattern.GREEN;
 
+    private ElapsedTime dpadRateLimit = new ElapsedTime();
 
     @Override
 
@@ -49,7 +54,24 @@ public class PlayerDrive extends RobotBase {
             targetTag = RED_TAG;
         }
 
-        commonPrintData();
+        // Hold D-Pad Up / Down on Gamepad 2 to smoothly sweep and test servo positions from 0.00 to 1.00
+        if (dpadRateLimit.milliseconds() > 100) {
+            if (gamepad2.dpad_up) {
+                INDICATOR_SERVO_GREEN_POS = Math.min(1.0, INDICATOR_SERVO_GREEN_POS + 0.01);
+                dpadRateLimit.reset();
+            } else if (gamepad2.dpad_down) {
+                INDICATOR_SERVO_GREEN_POS = Math.max(0.0, INDICATOR_SERVO_GREEN_POS - 0.01);
+                dpadRateLimit.reset();
+            }
+        }
+
+        if (indicatorServo != null) {
+            indicatorServo.setPosition(INDICATOR_SERVO_GREEN_POS);
+        } else if (indicator != null) {
+            indicator.setPattern(GREEN_INDICATOR_PATTERN);
+        }
+
+        telemetry.addData("INIT TEST Servo Pos (Hold D-Pad Up/Down)", String.format(Locale.US, "%.2f", INDICATOR_SERVO_GREEN_POS));
     }
 
     @Override
@@ -84,7 +106,14 @@ public class PlayerDrive extends RobotBase {
     boolean didFirst = false;
     boolean appliedVelocityDirectly = false;
     private void gamepad2Loop() {
-        if (gamepad2.xWasPressed()) { launcher.MAX_POWER -= .05; }
+        if (gamepad2.xWasPressed()) {
+            if (curVelTarget == 1300) {
+                curVelTarget = 1320;
+            } else {
+                curVelTarget = 1300;
+            }
+        }
+
         if (gamepad2.bWasPressed()) { launcher.MAX_POWER += .05; }
         
         // Updated dpad up/down for fixed velocity values
@@ -127,6 +156,7 @@ public class PlayerDrive extends RobotBase {
             lTransport.swapDirection();
             rTransport.swapDirection();
         }
+
         boolean ACTIVE_INTAKE = gamepad2.right_trigger > 0.1;
         intake.togglePower(ACTIVE_INTAKE, intake.MAX_POWER);
         transfer.togglePower(ACTIVE_INTAKE, transfer.MAX_POWER);
@@ -135,6 +165,7 @@ public class PlayerDrive extends RobotBase {
 
         stopper.togglePosition(!gamepad2.y);
         telemetry.addData("FlowerTaker Tapped (Gamepad 1 A)", gamepad1.aWasPressed() ? "Yes" : "No");
+
     }
 
     //Telemetry + Debug Data
@@ -191,7 +222,7 @@ public class PlayerDrive extends RobotBase {
 
             boolean showGreen = false;
 
-            // Must be continuously detected for at least 1.5 seconds
+            // Must be continuously detected for at least 0.5 seconds (avoid going lower, may false trigger during intake)
             if (isTargetYellow) {
                 if (yellowPresenceTimer == null) {
                     yellowPresenceTimer = new ElapsedTime();
@@ -208,7 +239,9 @@ public class PlayerDrive extends RobotBase {
                 hasRumbledForGreen = false;
             }
 
-            if (indicator != null) {
+            if (indicatorServo != null) {
+                indicatorServo.setPosition(showGreen ? INDICATOR_SERVO_GREEN_POS : INDICATOR_SERVO_OFF_POS);
+            } else if (indicator != null) {
                 if (showGreen) {
                     indicator.setPattern(GREEN_INDICATOR_PATTERN);
                 } else {
@@ -218,8 +251,12 @@ public class PlayerDrive extends RobotBase {
 
             telemetry.addData("Target Yellow In Range", isTargetYellow ? "YES" : "NO");
             double timeSeen = (yellowPresenceTimer != null) ? yellowPresenceTimer.seconds() : 0.0;
-            telemetry.addData("Time Held (Target >= 1.5s)", String.format(Locale.US, "%.2f s", timeSeen));
-            telemetry.addData("Indicator Status", showGreen ? ("GREEN (" + GREEN_INDICATOR_PATTERN + ")") : "OFF");
+            telemetry.addData("Time Held", String.format(Locale.US, "%.2f s", timeSeen));
+            if (indicatorServo != null) {
+                telemetry.addData("Servo Indicator Status", showGreen ? String.format(Locale.US, "GREEN (Pos %.2f)", INDICATOR_SERVO_GREEN_POS) : "OFF");
+            } else {
+                telemetry.addData("Indicator Status", showGreen ? ("GREEN (" + GREEN_INDICATOR_PATTERN + ")") : "OFF");
+            }
             telemetry.addData("Red", colors.red);
             telemetry.addData("Green", colors.green);
             telemetry.addData("Blue", colors.blue);

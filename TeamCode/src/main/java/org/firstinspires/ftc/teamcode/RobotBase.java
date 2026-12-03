@@ -47,6 +47,7 @@ public abstract class RobotBase extends OpMode {
 
     public NormalizedColorSensor colorSensor;
     public RevBlinkinLedDriver indicator;
+    public Servo indicatorServo;
     public VisionPortalCamera camera;
     public AprilTagProcessor aTagProc;
 
@@ -57,10 +58,10 @@ public abstract class RobotBase extends OpMode {
     protected final String storagePath = Environment.getExternalStorageDirectory().getPath();
     protected final String logsPath = storagePath + "/Logs/";
 
-    PIDFCoefficients launcherPIDF = new PIDFCoefficients(167, 1, 0, 13.3);
+    PIDFCoefficients launcherPIDF = new PIDFCoefficients(167, 0, 0, 13.3);
 
     public double FAR_VELOCITY = 1300;
-    public double CLOSE_VELOCITY = 1320;
+    public double CLOSE_VELOCITY = 1320; // obsolete
     public final int BLUE_TAG = 20, RED_TAG = 24, GPP_TAG = 22, PGP_TAG = 22, PPG_TAG = 23;
 
     public static final AtomicBoolean stopRequested = new AtomicBoolean(false);
@@ -164,8 +165,18 @@ public abstract class RobotBase extends OpMode {
         }
 
         try {
+            indicatorServo = hardwareMap.get(Servo.class, "indicator");
+        } catch (Exception e) {
+            // Not configured as standard Servo
+        }
+
+        try {
             indicator = hardwareMap.get(RevBlinkinLedDriver.class, "indicator");
         } catch (Exception e) {
+            // Not configured as RevBlinkinLedDriver
+        }
+
+        if (indicatorServo == null && indicator == null) {
             telemetry.addData("Warning", "indicator missing on driver hub hardware map");
         }
 
