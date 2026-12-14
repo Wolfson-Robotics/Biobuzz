@@ -14,8 +14,8 @@ public abstract class AutoBase extends RobotBase {
 
     protected boolean USE_CAMERA = false;
 
-    private final PersistentTelemetry pTelem = new PersistentTelemetry(telemetry);
-    private ControllerNumberInput input = new ControllerNumberInput(gamepad1, pTelem);
+    //protected final PersistentTelemetry pTelem = new PersistentTelemetry(telemetry);
+    //private ControllerNumberInput input = new ControllerNumberInput(gamepad1, pTelem);
 
     @Override
     public void init() {
@@ -31,7 +31,11 @@ public abstract class AutoBase extends RobotBase {
 
          */
 
-        driveSystem.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        // Same mode as PlayerDrive: raw power, no per-wheel velocity PID.
+        // RUN_USING_ENCODER made wheels run at mismatched speeds (drift) if any
+        // drive encoder is loose/miscounting. Encoders still count in this mode,
+        // so moveBotInches distance tracking keeps working.
+        driveSystem.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         driveSystem.getAllMotors().forEach(
                 n -> n.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE)
         );
@@ -42,14 +46,14 @@ public abstract class AutoBase extends RobotBase {
         stopper.applyPosition(stopper.MIN_POSITION); 
         turret.switchTurretState(Turret.TurretState.GO_TO_ZERO);
 
-        FAR_VELOCITY = 1320;
+        FAR_VELOCITY = 1700;
     }
 
     @Override
     public void stop() {
         super.stop();
-        this.input.reset();
-        this.input = null;
+        //this.input.reset();
+        //this.input = null;
     }
 
     @Override

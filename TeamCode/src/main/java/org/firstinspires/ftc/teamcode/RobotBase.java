@@ -58,9 +58,9 @@ public abstract class RobotBase extends OpMode {
     protected final String storagePath = Environment.getExternalStorageDirectory().getPath();
     protected final String logsPath = storagePath + "/Logs/";
 
-    PIDFCoefficients launcherPIDF = new PIDFCoefficients(167, 0, 0, 13.3);
+    PIDFCoefficients launcherPIDF = new PIDFCoefficients(195, 0, 0, 13.3);
 
-    public double FAR_VELOCITY = 1300;
+    public double FAR_VELOCITY = 1550;
     public double CLOSE_VELOCITY = 1320; // obsolete
     public final int BLUE_TAG = 20, RED_TAG = 24, GPP_TAG = 22, PGP_TAG = 22, PPG_TAG = 23;
 
@@ -140,8 +140,8 @@ public abstract class RobotBase extends OpMode {
         stopper = new ServoEx<>(hardwareMap, "stopper");
         if (stopper.servo != null) {
             stopper.swapDirection();
-            stopper.MIN_POSITION = 0.0; //Closed
-            stopper.MAX_POSITION = 0.6; //Open
+            stopper.MIN_POSITION = 0.25; //Closed
+            stopper.MAX_POSITION = 0.5; //Open
             stopper.applyPosition(stopper.MIN_POSITION); // Default starting position for all opmodes
         }
 
@@ -153,7 +153,7 @@ public abstract class RobotBase extends OpMode {
         flowerTaker = new ServoEx<>(hardwareMap, "flowerTaker");
         if (flowerTaker.servo != null) {
             flowerTaker.swapDirection();
-            flowerTaker.MIN_POSITION = 0.4; // extended - smaller number brings it closer to the floor
+            flowerTaker.MIN_POSITION = 0.425; // extended - smaller number brings it closer to the floor
             flowerTaker.MAX_POSITION = 0.8;
             flowerTaker.applyPosition(flowerTaker.MAX_POSITION);
         }

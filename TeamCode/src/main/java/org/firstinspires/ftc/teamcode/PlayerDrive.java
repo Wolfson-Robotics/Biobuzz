@@ -87,7 +87,7 @@ public class PlayerDrive extends RobotBase {
         driveSystem.drive(-gamepad1.left_stick_y, gamepad1.left_stick_x, gamepad1.right_stick_x);
 
         //Slow down when holding left bumper
-        if (gamepad1.left_bumper) { driveSystem.powerFactor = 0.2; }
+        if (gamepad1.left_bumper) { driveSystem.powerFactor = 0.4; }
         else { driveSystem.powerFactor = 1.; }
 
         // FlowerTaker tap toggle on Gamepad 1 Right Bumper

@@ -24,7 +24,7 @@ public class MecanumDrive {
 
     public IMU imu;
 
-    public static final double ROBOT_LENGTH_IN = 13.62;
+    public static final double ROBOT_LENGTH_IN = 10.5;
 
     public MecanumDrive(DcMotorEx lf, DcMotorEx lb, DcMotorEx rf, DcMotorEx rb) {
         this.lf = lf;
@@ -139,52 +139,143 @@ public class MecanumDrive {
     --------------------------------------
      */
 
+    /*
+    Heading hold (opt-in): call lockHeading() once, then every moveBotInches
+    uses the IMU to keep the robot pointed the same way it was when locked.
+
+    Why: with equal power on all wheels this robot turns by itself while strafing
+    (weight/motor differences). In PlayerDrive the driver fixes that with the right
+    stick without noticing; in auto the code has to do it, continuously and smoothly.
+
+    Steering = KP * (error - DAMPING * turnRate)
+      KP       how hard it steers back per degree off
+      DAMPING  eases off when it's already swinging back, so it doesn't overshoot (wobble)
+    The turn rate is measured from the heading itself, so its sign always matches the error.
+     */
+    // Negative because on this robot the IMU's yaw direction is opposite to the pivot direction
+    // (positive made it spin in circles). Tested values: -0.02 forward = straight.
+    public static double HEADING_KP = -0.02;          // forward/back moves
+    public static double STRAFE_HEADING_KP = -0.01;   // strafes (strafing reacts more, so gentler)
+    public static double HEADING_DAMPING = 0.12;      // seconds. More = less wobble but slower to correct
+    public static double MAX_HEADING_CORRECTION = 0.15;
+    // Safety: if heading is off by more than this, stop steering for the rest of the move
+    // so a wrong setting can never turn into a full spin.
+    public static final double MAX_HEADING_ERROR_DEG = 25;
+    public static final double RAMP_UP_SECONDS = 0.2;
+
+    private boolean headingLocked = false;
+    private double lockedHeading = 0;
+
+    // For telemetry: how far off (degrees) the last move got at worst, and where it ended
+    public double lastMoveMaxError = 0;
+    public double lastMoveEndError = 0;
+
+    public void lockHeading() {
+        if (imu == null) return;
+        lockedHeading = getHeading();
+        headingLocked = true;
+    }
+
+    public void unlockHeading() {
+        headingLocked = false;
+    }
+
+    public double getHeading() {
+        return imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
+    }
+
+    private static double wrap180(double deg) {
+        while (deg > 180) deg -= 360;
+        while (deg < -180) deg += 360;
+        return deg;
+    }
+
+    private void setWheelPowers(double vertical, double pivot, double horizontal) {
+        double rfP = powerFactor * (-pivot + (vertical - horizontal));
+        double rbP = powerFactor * (-pivot + vertical + horizontal);
+        double lfP = powerFactor * (pivot + vertical + horizontal);
+        double lbP = powerFactor * (pivot + (vertical - horizontal));
+
+        double max = Math.max(Math.max(Math.abs(rfP), Math.abs(rbP)), Math.max(Math.abs(lfP), Math.abs(lbP)));
+        if (max > 1.0) { rfP /= max; rbP /= max; lfP /= max; lbP /= max; }
+
+        rf.setPower(rfP);
+        rb.setPower(rbP);
+        lf.setPower(lfP);
+        lb.setPower(lbP);
+    }
+
     public static final double ticsPerInch = 38;
     public void moveBotInches(double distIN, double vertical, double pivot, double horizontal) {
+        if (lf == null || lb == null || rf == null || rb == null) return;
 
-        // 23 motor tics = 1 IN
-        int motorTics;
-        int posNeg = (vertical >= 0) ? 1 : -1;
+        double targetTicks = Math.abs(distIN) * ticsPerInch;
+        if (targetTicks <= 0) return;
 
-        rf.setPower(powerFactor * (-pivot + (vertical - horizontal)));
-        rb.setPower(powerFactor * (-pivot + vertical + horizontal));
-        lf.setPower(powerFactor * (pivot + vertical + horizontal));
-        lb.setPower(powerFactor * (pivot + (vertical - horizontal)));
+        int startLf = lf.getCurrentPosition();
+        int startRf = rf.getCurrentPosition();
 
-        if (horizontal != 0) {
-            posNeg = (horizontal > 0) ? 1 : -1;
-            motorTics = lf.getCurrentPosition() + (int) ((distIN * ticsPerInch) * (posNeg));
-            if (posNeg == 1) {
-                // right goes negative
-                while (!RobotBase.isStopRequested() && (lf.getCurrentPosition() < motorTics)) {
-                    Thread.yield();
-                }
-            } else {
-                // left goes positive
-                while (!RobotBase.isStopRequested() && (lf.getCurrentPosition() > motorTics)) {
-                    Thread.yield();
-                }
-            }
-        } else {
-            posNeg = vertical >= 0 ? 1 : -1;
-            motorTics = rf.getCurrentPosition() + (int) ((distIN * ticsPerInch) * posNeg);
-            if (posNeg == -1) {
-                while (!RobotBase.isStopRequested() && rf.getCurrentPosition() > motorTics) {
-                    Thread.yield();
-                }
-            } else {
-                while (!RobotBase.isStopRequested() && (rf.getCurrentPosition() < motorTics)) {
-                    Thread.yield();
-                }
+        boolean holding = headingLocked && imu != null && pivot == 0;
+        double kp = (horizontal != 0) ? STRAFE_HEADING_KP : HEADING_KP;
+
+        ElapsedTime moveTimer = new ElapsedTime();
+        double lastHeading = holding ? getHeading() : 0;
+        double lastTime = 0;
+        double turnRate = 0; // deg/sec, smoothed
+        lastMoveMaxError = 0;
+        lastMoveEndError = 0;
+
+        // Start at half power, reach full within RAMP_UP_SECONDS so the wheels don't slip
+        double startScale = holding ? 0.5 : 1.0;
+        setWheelPowers(vertical * startScale, pivot, horizontal * startScale);
+
+        while (!RobotBase.isStopRequested()) {
+            double movedLf = Math.abs(lf.getCurrentPosition() - startLf);
+            double movedRf = Math.abs(rf.getCurrentPosition() - startRf);
+            double currentMoved = (horizontal != 0) ? movedLf : movedRf;
+
+            if (currentMoved >= targetTicks) {
+                break;
             }
 
+            if (!holding) {
+                Thread.yield();
+                continue;
+            }
+
+            double now = moveTimer.seconds();
+            double heading = getHeading();
+            double error = wrap180(lockedHeading - heading);
+            lastMoveEndError = error;
+            lastMoveMaxError = Math.max(lastMoveMaxError, Math.abs(error));
+
+            if (Math.abs(error) > MAX_HEADING_ERROR_DEG) {
+                // Something's wrong (bad sign, IMU glitch): finish the move without steering
+                holding = false;
+                setWheelPowers(vertical, pivot, horizontal);
+                continue;
+            }
+
+            // How fast the heading is changing (deg/sec), lightly smoothed to ignore sensor noise
+            double dt = now - lastTime;
+            if (dt > 0.001) {
+                double rawRate = wrap180(heading - lastHeading) / dt;
+                turnRate = 0.6 * turnRate + 0.4 * rawRate;
+                lastHeading = heading;
+                lastTime = now;
+            }
+
+            double correction = kp * (error - HEADING_DAMPING * turnRate);
+            correction = Math.max(-MAX_HEADING_CORRECTION, Math.min(MAX_HEADING_CORRECTION, correction));
+
+            double ramp = Math.min(1.0, 0.5 + 0.5 * now / RAMP_UP_SECONDS);
+            setWheelPowers(vertical * ramp, correction, horizontal * ramp);
         }
-//        removePower();
+
         lf.setPower(0);
         lb.setPower(0);
         rf.setPower(0);
         rb.setPower(0);
-
     }
 
     public void moveBotDiagonal(double horizIN, double vertIN, double vertical, double horizontal) {
@@ -198,39 +289,32 @@ public class MecanumDrive {
     public static final double degConv = 0.73;
     // NEGATIVE DEGREES IS CLOCKWISE, POSITIVE IS COUNTERCLOCKWISE
     public void turnBot(double power, double degrees) {
-        // 13.62 inches is default robot length
-        double distUnit = (ROBOT_LENGTH_IN) / (Math.cos(45));
-        double distIN = (Math.abs((distUnit * ((degrees*1.75))) / 90))*degConv;
-        int motorTics;
+        if (lf == null || lb == null || rf == null || rb == null) return;
+
+        double distUnit = (ROBOT_LENGTH_IN) / (Math.cos(Math.toRadians(45)));
+        double distIN = (Math.abs((distUnit * (degrees * 1.75)) / 90)) * degConv;
+        double targetTicks = Math.abs(distIN * ticsPerInch);
+        if (targetTicks <= 0) return;
+
+        int startLf = lf.getCurrentPosition();
         int pivot = (degrees >= 0) ? 1 : -1;
-//        rf.setPower(powerFactor * (-pivot));
-//        rb.setPower(powerFactor * (-pivot));
-//        lf.setPower(powerFactor * (pivot));
-//        lb.setPower(powerFactor * (pivot));
+
         rf.setPower(power * (-pivot));
         rb.setPower(power * (-pivot));
         lf.setPower(power * (pivot));
         lb.setPower(power * (pivot));
-        motorTics = lf.getCurrentPosition() + (int) Math.round((distIN * ticsPerInch)* pivot);
-        if (pivot == 1) {
-            while (!RobotBase.isStopRequested() && (lf.getCurrentPosition() < motorTics)) {
-                Thread.yield();
+
+        while (!RobotBase.isStopRequested()) {
+            double movedLf = Math.abs(lf.getCurrentPosition() - startLf);
+            if (movedLf >= targetTicks) {
+                break;
             }
+            Thread.yield();
         }
-        if (pivot == -1) {
-            while (!RobotBase.isStopRequested() && (lf.getCurrentPosition() > motorTics)) {
-                Thread.yield();
-            }
-        }
-//        removePower();
+
         lf.setPower(0);
         lb.setPower(0);
         rf.setPower(0);
         rb.setPower(0);
-
-
     }
-
-
-
 }
