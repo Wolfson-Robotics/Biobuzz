@@ -79,16 +79,13 @@ public abstract class RobotBase extends OpMode {
         launcher.motor.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, launcherPIDF);
         launcher.MAX_POWER = 1;
 
-        imu = (IMU) hardwareMap.get("imu");
-        ImuOrientationOnRobot o = new RevHubOrientationOnRobot(
-                RevHubOrientationOnRobot.LogoFacingDirection.BACKWARD,
-                RevHubOrientationOnRobot.UsbFacingDirection.UP
-        );
-        imu.initialize(new IMU.Parameters(o));
-        imu.resetYaw();
-        driveSystem.imu = imu;
-
-        pinpoint = (GoBildaPinpointDriver) hardwareMap.get("pinpoint");
+        // The goBILDA Pinpoint is our IMU (no Control Hub IMU is used).
+        // Look it up by type so it works regardless of its name in the robot config.
+        java.util.List<GoBildaPinpointDriver> pinpoints = hardwareMap.getAll(GoBildaPinpointDriver.class);
+        if (pinpoints.isEmpty()) {
+            throw new IllegalStateException("No goBILDA Pinpoint found in the active robot configuration");
+        }
+        pinpoint = pinpoints.get(0);
         pinpoint.setPosY(0, DistanceUnit.INCH);
         pinpoint.setPosX(-1.75, DistanceUnit.INCH);
         pinpoint.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_SWINGARM_POD);
@@ -99,7 +96,6 @@ public abstract class RobotBase extends OpMode {
         pinpoint.resetPosAndIMU();
 
         turret = new Turret((DcMotorEx) hardwareMap.get("aimer"));
-        turret.imu = imu;
         turret.Position = Position;
         turret.tipperBlue = tipperBlue;
         turret.tipperRed = tipperRed;

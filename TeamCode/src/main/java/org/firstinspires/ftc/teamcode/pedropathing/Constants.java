@@ -5,12 +5,13 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.follower.FollowerConstants;
 import com.pedropathing.ftc.FollowerBuilder;
 import com.pedropathing.ftc.drivetrains.MecanumConstants;
-import com.pedropathing.ftc.localization.Encoder;
-import com.pedropathing.ftc.localization.constants.TwoWheelConstants;
+import com.pedropathing.ftc.localization.constants.PinpointConstants;
 import com.pedropathing.paths.PathConstraints;
-import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 
 public class Constants {
 
@@ -39,24 +40,21 @@ public class Constants {
             .xVelocity(96.63297782357284)
             .yVelocity(76.49313378521776);
 
-    // Two-Wheel Odometry Constants (2 Deadwheels + Control Hub IMU)
-    public static TwoWheelConstants localizerConstants = new TwoWheelConstants()
-            .forwardPodY(2.2803937)  // Y distance (inches) of forward pod from center of rotation
-            .strafePodX(4.80315)  // X distance (inches) of strafe pod from center of rotation
-            .forwardEncoder_HardwareMapName("leftFront") // Motor port for forward pod
-            .strafeEncoder_HardwareMapName("rightRear")  // Motor port for strafe pod
-            .forwardEncoderDirection(Encoder.REVERSE)
-            .strafeEncoderDirection(Encoder.FORWARD)
-            .forwardTicksToInches(0.001989436789)        // For goBILDA 48mm pods
-            .strafeTicksToInches(0.001989436789)
-            .IMU_HardwareMapName("imu")
-            .IMU_Orientation(new RevHubOrientationOnRobot(RevHubOrientationOnRobot.LogoFacingDirection.BACKWARD, RevHubOrientationOnRobot.UsbFacingDirection.LEFT));
+    // goBILDA Pinpoint localizer (2 dead wheels plugged into the Pinpoint, which also provides heading)
+    public static PinpointConstants localizerConstants = new PinpointConstants()
+            .hardwareMapName("imu")  // Name of the Pinpoint in the robot configuration
+            .distanceUnit(DistanceUnit.INCH)
+            .forwardPodY(2.2803937)  // Y distance (inches) of forward pod from center of rotation (left is +)
+            .strafePodX(4.80315)     // X distance (inches) of strafe pod from center of rotation (forward is +)
+            .encoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_SWINGARM_POD)
+            .forwardEncoderDirection(GoBildaPinpointDriver.EncoderDirection.REVERSED)
+            .strafeEncoderDirection(GoBildaPinpointDriver.EncoderDirection.REVERSED);
 
     public static Follower createFollower(HardwareMap hardwareMap) {
         return new FollowerBuilder(followerConstants, hardwareMap)
                 .pathConstraints(pathConstraints)
                 .mecanumDrivetrain(driveConstants)
-                .twoWheelLocalizer(localizerConstants) // Use twoWheelLocalizer here
+                .pinpointLocalizer(localizerConstants)
                 .build();
     }
 }
