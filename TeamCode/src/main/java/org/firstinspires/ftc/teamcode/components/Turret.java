@@ -18,7 +18,7 @@ public class Turret extends RollerEx {
     public IMU imu = null;
 
     public double TICKS_PER_REV = 537.7;
-    public double GEAR_RATIO = 200.0 / 92.0;
+    public double GEAR_RATIO = 100.0 / 76.0;
     public double FULL_TICKS_PER_REV = TICKS_PER_REV * GEAR_RATIO;
 
     public double MAX_TURRET_YAW = 70;  // Max turret angle relative to robot (degrees)

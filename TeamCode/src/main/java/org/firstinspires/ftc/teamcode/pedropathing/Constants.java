@@ -41,18 +41,16 @@ public class Constants {
 
     // Two-Wheel Odometry Constants (2 Deadwheels + Control Hub IMU)
     public static TwoWheelConstants localizerConstants = new TwoWheelConstants()
-            .forwardPodY(1)  // TEMP! Y distance (inches) of forward pod from center of rotation
-            .strafePodX(1)  // TEMP! X distance (inches) of strafe pod from center of rotation
+            .forwardPodY(2.2803937)  // Y distance (inches) of forward pod from center of rotation
+            .strafePodX(4.80315)  // X distance (inches) of strafe pod from center of rotation
             .forwardEncoder_HardwareMapName("leftFront") // Motor port for forward pod
             .strafeEncoder_HardwareMapName("rightRear")  // Motor port for strafe pod
             .forwardEncoderDirection(Encoder.REVERSE)
             .strafeEncoderDirection(Encoder.FORWARD)
-            .forwardTicksToInches(0.001989436789)        // For goBILDA 48mm pods: ~0.001989
+            .forwardTicksToInches(0.001989436789)        // For goBILDA 48mm pods
             .strafeTicksToInches(0.001989436789)
             .IMU_HardwareMapName("imu")
-            .IMU_Orientation(new RevHubOrientationOnRobot(
-                    RevHubOrientationOnRobot.LogoFacingDirection.UP,
-                    RevHubOrientationOnRobot.UsbFacingDirection.LEFT));
+            .IMU_Orientation(new RevHubOrientationOnRobot(RevHubOrientationOnRobot.LogoFacingDirection.BACKWARD, RevHubOrientationOnRobot.UsbFacingDirection.LEFT));
 
     public static Follower createFollower(HardwareMap hardwareMap) {
         return new FollowerBuilder(followerConstants, hardwareMap)
